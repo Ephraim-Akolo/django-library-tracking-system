@@ -1,9 +1,10 @@
-from rest_framework import viewsets, status
+from rest_framework import viewsets, status, exceptions
 from rest_framework.response import Response
 from .models import Author, Book, Member, Loan
 from .serializers import AuthorSerializer, BookSerializer, MemberSerializer, LoanSerializer
 from rest_framework.decorators import action
 from django.utils import timezone
+from datetime import timedelta
 from .tasks import send_loan_notification
 
 class AuthorViewSet(viewsets.ModelViewSet):
@@ -52,3 +53,15 @@ class MemberViewSet(viewsets.ModelViewSet):
 class LoanViewSet(viewsets.ModelViewSet):
     queryset = Loan.objects.all()
     serializer_class = LoanSerializer
+
+    @action(detail=True, methods=['post'])
+    def extend_due_date(self, request, pk):
+        loan:Loan = self.get_object()
+        additional_days = request.data.get('additional_days')
+        if not additional_days:
+            raise exceptions.ValidationError({'additional_days': 'this field is required!'})
+        if loan.due_date >= timezone.now().date():
+            raise exceptions.ValidationError("Loan is not yet due!")
+        loan.due_date += timedelta(days=additional_days)
+        load.save()
+        return 
